@@ -30,12 +30,13 @@ func _init(armies: Array, seed_value := -1) -> void:
 	for side in 2:
 		var dir := 1.0 if side == 0 else -1.0
 		var x := 230.0 if side == 0 else WIDTH - 230.0
-		for kind: String in armies[side]:
+		for squad: Dictionary in armies[side]:
+			var kind: String = squad["kind"]
 			var k: Dictionary = Units.KINDS[kind]
-			var n: int = k["size"]
+			var n: int = k["size"] * Units.LEVEL_SIZE[squad["level"]]
 			for j in n:
 				units.append({
-					"side": side, "kind": kind, "dir": dir,
+					"side": side, "kind": kind, "dir": dir, "mul": Units.LEVEL_DMG[squad["level"]],
 					"x": x - dir * float(j / ROWS) * COL + rng.randf_range(-1.5, 1.5),
 					"row": float(j % ROWS) + rng.randf_range(-0.3, 0.3),
 					"hp": float(k["hp"]), "cd": 1 + j % int(k["every"]),
@@ -121,7 +122,7 @@ func _pick(u: Dictionary, foes: Array, reach: float) -> Dictionary:
 
 func _strike(u: Dictionary, k: Dictionary, target: Dictionary) -> void:
 	u["struck"] = 0.0
-	var dmg: float = k["dmg"]
+	var dmg: float = k["dmg"] * u["mul"]
 	if k["shot"] == "":
 		if k.has("charge") and u["run"] > 60.0:
 			dmg *= k["charge"]

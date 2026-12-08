@@ -59,7 +59,7 @@ func _ready() -> void:
 		run.enemy = run.wave(run.stage)
 	if flags.has("army"):
 		for k in str(flags["army"]).split(","):
-			run.army.append(k)
+			Run.add(run.army, k)
 	if flags.has("speed"):
 		speed = int(flags["speed"])
 	if FileAccess.file_exists(Update.APK):
@@ -68,7 +68,8 @@ func _ready() -> void:
 		_check_update()
 	if flags.has("march"):
 		if run.army.is_empty():
-			run.army.assign(["shield", "shield", "horse", "spear", "spear", "bow", "bow"])
+			for k in ["shield", "shield", "shield", "spear", "bow", "bow", "bow", "horse"]:
+				Run.add(run.army, k)
 		march()
 	else:
 		_preview()
@@ -334,14 +335,17 @@ func _button(r: Rect2, label: String, action: String, arg := 0, on := true, fill
 
 
 ## A squad's card: the soldier, how many, and its name.
-func _card(r: Rect2, kind: String, top: String, action: String, arg: int, on: bool, fill := PAPER) -> void:
+func _card(r: Rect2, kind: String, top: String, action: String, arg: int, on: bool, fill := PAPER, level := 1) -> void:
 	draw_rect(r, fill if on else PAPER_DARK)
 	var k: Dictionary = Units.KINDS[kind]
 	draw_set_transform(Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y - 16), 0.0, Vector2(1.6, 1.6))
 	_figure(kind, INK, OURS, 0.0, 99.0)
 	draw_set_transform(Vector2.ZERO)
 	_text(top, Vector2(r.position.x, r.position.y + 13), 11, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-	_text("x%d" % k["size"], Vector2(r.position.x, r.position.y + r.size.y - 3), 10, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	_text("x%d" % (k["size"] * Units.LEVEL_SIZE[level]), Vector2(r.position.x, r.position.y + r.size.y - 3), 10, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	# Its level: a pip each.
+	for i in level:
+		draw_circle(Vector2(r.end.x - 6, r.position.y + 6 + i * 6), 2.2, INK, true, -1.0, true)
 	buttons.append([r, action, arg])
 
 
@@ -360,28 +364,27 @@ func _camp(S: Vector2) -> void:
 			draw_rect(r, Color(PAPER_DARK, 0.35))
 			continue
 		var cost: int = Units.KINDS[kind]["cost"]
-		_card(r, kind, "%s %dg" % [Units.KINDS[kind]["name"], cost], "buy", i, run.gold >= cost and run.army.size() < Run.MAX_SQUADS)
+		_card(r, kind, "%s %dg" % [Units.KINDS[kind]["name"], cost], "buy", i, run.gold >= cost and Run.fits(run.army, kind))
 	_button(Rect2(10 + 4 * (cw + 6), 30, 60, 74), "REROLL %dg" % Run.REROLL, "reroll", 0, run.gold >= Run.REROLL)
 	# What they bring.
 	_text("THEY BRING", Vector2(S.x - 200, 44), 12, INK)
-	var counts := {}
-	for k in run.enemy:
-		counts[k] = counts.get(k, 0) + 1
 	var y := 60.0
-	for k in Units.ORDER:
-		if counts.has(k):
-			_text("%d %s" % [counts[k], Units.KINDS[k]["name"]], Vector2(S.x - 200, y), 12, INK)
-			y += 14.0
+	for sq in run.enemy:
+		_text("%s  LV%d" % [Units.KINDS[sq["kind"]]["name"], sq["level"]], Vector2(S.x - 200, y), 12, INK)
+		y += 14.0
 	# Your squads, back on the left, front on the right.
 	var n := run.army.size()
-	var sw := 46.0
-	var x0 := 10.0
-	for j in n:
-		var i := n - 1 - j  # army[0] is the front
-		var r := Rect2(x0 + j * (sw + 4), S.y - 70, sw, 62)
-		_card(r, run.army[i], "FRONT" if i == 0 else "", "squad", i, true, PICK if i == picked else PAPER)
+	var sw := 60.0
+	for j in Run.SLOTS:
+		var i := Run.SLOTS - 1 - j  # army[0] is the front
+		var r := Rect2(10 + j * (sw + 5), S.y - 70, sw, 62)
+		if i >= n:
+			draw_rect(r, Color(PAPER_DARK, 0.25))
+			continue
+		var sq: Dictionary = run.army[i]
+		_card(r, sq["kind"], "FRONT" if i == 0 else "", "squad", i, true, PICK if i == picked else PAPER, sq["level"])
 	if picked >= 0:
-		_button(Rect2(S.x - 200, S.y - 70, 80, 28), "SELL +%dg" % maxi(0, int(Units.KINDS[run.army[picked]]["cost"]) - 1), "sell")
+		_button(Rect2(S.x - 200, S.y - 70, 80, 28), "SELL +%dg" % run.price(picked), "sell")
 	_button(Rect2(S.x - 110, S.y - 70, 100, 62), "MARCH", "march", 0, n > 0, PICK)
 
 

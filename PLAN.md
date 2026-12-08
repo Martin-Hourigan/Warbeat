@@ -9,7 +9,7 @@ everything below is my default until he says otherwise.
 - Side-on, one line of battle, flat black soldiers on a warm sky (the look of
   the genre, not any game's characters).
 - Armies are SQUADS of soldiers (6 shields, 6 spears, 8 bows, 3 horses), up to
-  10 squads: 20-60+ soldiers a side.
+  10 squads: 20-60+ soldiers a side. (v0.2b: 5 slots with levels.)
 - Soldiers stand three deep and keep their places in their rows; each walks
   until an enemy is in reach, then strikes on the beat (every 2 beats, 0.5 s a
   beat). The drum at the top pulses on the beat.
@@ -29,6 +29,22 @@ attacks speed to go every other beat"
 - Spears and arrows all go up together on every other beat.
 - My defaults: shields carry a sword; three rows stand only 3 px apart so
   every foot is on the ground line; eyes kept smaller than the genre's.
+
+## v0.2b (Martin, 2026-12-09): slots, combining, vector look
+"I want it all as vector graphics as we can get it ... we'll leave them as the
+light balls for now ... let's start with 5 slots to fill with units, and each
+base unit will have an amount of units that they have by standard ... if you
+upgrade a unit ... they both do more damage and have more units ... once you
+get 3 of a kind, that will combine ... 2 level 2s ... combines to a level 3"
+- Smooth edges on every shape (4x multisampling), nothing pixelated.
+- 5 slots. Buying a third level-1 of a kind combines the three into a level 2
+  (in the foremost one's slot); two level 2s combine into a level 3. With all
+  5 slots full you can still buy the third of a kind, as it combines.
+- My defaults: level 2 = 2x the soldiers, 1.5x damage; level 3 = 3x the
+  soldiers, 2.25x damage. A squad sells for what went into it, less one.
+  The enemy is built the same way (5 slots, combining).
+- Later (Martin): how long fights last; what the soldiers look like instead of
+  balls.
 
 ## My defaults to check
 - 4 kinds of squad and all their numbers (units.gd).
