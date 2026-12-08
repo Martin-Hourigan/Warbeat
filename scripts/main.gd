@@ -1,0 +1,450 @@
+extends Node2D
+## The whole game on one screen. CAMP: buy squads from the shop, tap two of
+## your squads to swap them (front on the right), sell, then MARCH. BATTLE: the
+## two armies fight by themselves; tap when it's over.
+## Dev flags (after --): --march (straight into a fight), --army=shield,spear,bow
+## --stage=N --seed=N --speed=N
+
+const Update = preload("res://scripts/update.gd")
+
+const INK := Color("#17130f")
+const SKY_TOP := Color("#e9c88c")
+const SKY_LOW := Color("#f4e6bf")
+const HILL := Color("#d2ad72")
+const HILL_FAR := Color("#e0bf86")
+const GROUND := Color("#221c16")
+const OURS := Color("#f2ecdc")  # our soldiers' eyes
+const THEIRS := Color("#d0604c")
+const PAPER := Color("#efe3c4")
+const PAPER_DARK := Color("#cdb88e")
+const PICK := Color("#e0a33c")
+const WOOD := Color("#7a6044")
+const STEEL := Color("#b9ad94")
+
+const GROUND_Y := 300.0  # screen y of the front row's feet in a fight
+const ROW_Y := 7.0  # each row back stands this much higher
+const FIG := 1.3  # soldiers drawn this much bigger than the field
+
+var run: Run
+var battle: Battle
+var mode := "camp"  # camp, battle, over
+var picked := -1
+var speed := 1
+var font: Font
+var seed_value := -1
+var buttons: Array = []  # [Rect2, action, arg], rebuilt every draw
+
+# updates (phones): the latest release on GitHub, downloaded and handed to the installer
+var http: HTTPRequest
+var download: HTTPRequest
+var update_state := ""
+var update_tag := ""
+var update_url := ""
+var update_page := ""
+var update_asked := false
+var update_note := 0.0
+
+
+func _ready() -> void:
+	font = ThemeDB.fallback_font
+	var flags := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=")
+		flags[kv[0]] = kv[1] if kv.size() > 1 else ""
+	if flags.has("seed"):
+		seed_value = int(flags["seed"])
+	run = Run.new(seed_value)
+	if flags.has("stage"):
+		run.stage = int(flags["stage"])
+		run.enemy = run.wave(run.stage)
+	if flags.has("army"):
+		for k in str(flags["army"]).split(","):
+			run.army.append(k)
+	if flags.has("speed"):
+		speed = int(flags["speed"])
+	if FileAccess.file_exists(Update.APK):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Update.APK))
+	if OS.get_name() == "Android":
+		_check_update()
+	if flags.has("march"):
+		if run.army.is_empty():
+			run.army.assign(["shield", "shield", "horse", "spear", "spear", "bow", "bow"])
+		march()
+	else:
+		_preview()
+
+
+func _preview() -> void:
+	battle = Battle.new([run.army, run.enemy], seed_value)
+
+
+func march() -> void:
+	if run.army.is_empty():
+		return
+	picked = -1
+	battle = Battle.new([run.army, run.enemy], seed_value)
+	mode = "battle"
+
+
+func _process(dt: float) -> void:
+	update_note = maxf(0.0, update_note - dt)
+	if mode == "battle":
+		for i in speed:
+			battle.step(dt)
+	queue_redraw()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var p: Vector2 = e.position
+	for b in buttons:
+		if (b[0] as Rect2).has_point(p):
+			_act(b[1], b[2])
+			return
+	if mode == "battle" and battle.winner >= 0:
+		_end_fight()
+	elif mode == "camp":
+		picked = -1
+
+
+func _act(what: String, arg: int) -> void:
+	match what:
+		"buy":
+			if run.buy(arg):
+				_preview()
+		"reroll":
+			run.reroll()
+		"squad":
+			if picked == -1:
+				picked = arg
+			elif picked == arg:
+				picked = -1
+			else:
+				run.swap(picked, arg)
+				picked = -1
+				_preview()
+		"sell":
+			run.sell(picked)
+			picked = -1
+			_preview()
+		"march":
+			march()
+		"speed":
+			speed = {1: 2, 2: 4, 4: 1}[speed]
+		"again":
+			run = Run.new(seed_value)
+			mode = "camp"
+			_preview()
+		"update":
+			update_tap()
+
+
+func _end_fight() -> void:
+	run.result(battle.winner == 0)
+	if run.over():
+		mode = "over"
+		return
+	mode = "camp"
+	_preview()
+
+
+# ---------------------------------------------------------------- drawing
+
+func _draw() -> void:
+	buttons.clear()
+	var S := get_viewport_rect().size
+	var ox := (S.x - Battle.WIDTH) * 0.5
+	var gy := GROUND_Y if mode == "battle" else 226.0
+	_backdrop(S, gy)
+	_army(ox, gy)
+	if mode == "battle":
+		_battle_hud(S)
+	elif mode == "camp":
+		_camp(S)
+	else:
+		_over(S)
+
+
+func _backdrop(S: Vector2, gy: float) -> void:
+	var bands := 12
+	for i in bands:
+		var c := SKY_TOP.lerp(SKY_LOW, float(i) / bands)
+		draw_rect(Rect2(0, gy * i / bands, S.x, gy / bands + 1.0), c)
+	# Two rows of flat hills.
+	for layer in 2:
+		var pts := PackedVector2Array()
+		var base := gy - 2.0 * ROW_Y - (40.0 if layer == 0 else 14.0)
+		var amp := 22.0 if layer == 0 else 12.0
+		pts.append(Vector2(0, gy))
+		var x := 0.0
+		while x <= S.x + 20.0:
+			pts.append(Vector2(x, base - amp * (0.5 + 0.5 * sin(x * (0.011 + layer * 0.006) + layer * 2.0))))
+			x += 10.0
+		pts.append(Vector2(S.x, gy))
+		draw_colored_polygon(pts, HILL_FAR if layer == 0 else HILL)
+	draw_rect(Rect2(0, gy - 2.0 * ROW_Y - 4.0, S.x, S.y), GROUND)
+
+
+## Every soldier, back rows first, then the spears and arrows in the air.
+func _army(ox: float, gy: float) -> void:
+	var order := battle.units.duplicate()
+	order.sort_custom(func(a, b): return a["row"] < b["row"])
+	var beat := battle.beat_t / Battle.BEAT
+	for u in order:
+		var pos := Vector2(ox + u["x"], gy - (2.0 - u["row"]) * ROW_Y)
+		_soldier(pos, u, beat)
+	for s in battle.shots:
+		var p: float = s["t"] / s["dur"]
+		var x: float = lerpf(s["x0"], s["x1"], p)
+		var y: float = gy - (2.0 - s["row"]) * ROW_Y - 14.0 * (1.0 - p) - sin(PI * p) * s["h"]
+		var dx: float = (s["x1"] - s["x0"]) / s["dur"]
+		var dy: float = -cos(PI * p) * PI * s["h"] / s["dur"] + 14.0 / s["dur"]
+		var d := Vector2(dx, dy).normalized()
+		var ln := 9.0 if s["kind"] == "spear" else 5.0
+		var c := STEEL if s["kind"] == "spear" else INK
+		draw_line(Vector2(ox + x, y) - d * ln, Vector2(ox + x, y), c, 1.4 if s["kind"] == "spear" else 1.0, true)
+
+
+func _soldier(pos: Vector2, u: Dictionary, beat: float) -> void:
+	var dead: float = u["dead"]
+	var alpha := 1.0
+	var rot := 0.0
+	if dead >= 0.0:
+		alpha = clampf(1.5 - dead, 0.0, 1.0)
+		if alpha <= 0.0:
+			return
+		rot = -u["dir"] * minf(1.0, dead * 4.0) * PI * 0.5
+	var bob := 0.0
+	if dead < 0.0 and battle.winner < 0:
+		bob = -1.5 * maxf(0.0, 1.0 - beat * 3.0)
+	draw_set_transform(pos + Vector2(0, bob), rot, Vector2(u["dir"], 1.0) * FIG)
+	var body := INK.lerp(PAPER, u["flash"] / 0.15)
+	body.a = alpha
+	var eye := (OURS if u["side"] == 0 else THEIRS)
+	eye.a = alpha
+	_figure(u["kind"], body, eye, u["walk"] if u["moving"] else 0.0, u["struck"])
+	draw_set_transform(Vector2.ZERO)
+
+
+## One soldier facing right, feet at (0, 0). walk: time spent walking (legs
+## swing); struck: time since its last strike.
+func _figure(kind: String, body: Color, eye: Color, walk: float, struck: float) -> void:
+	var swing := sin(walk * 10.0) * 2.5
+	var lunge := maxf(0.0, 1.0 - struck * 4.0)
+	if kind == "horse":
+		var leg := sin(walk * 14.0) * 3.0
+		for i in 4:
+			var lx: float = [-6.0, -3.5, 4.0, 6.5][i]
+			var s: float = leg if i % 2 == 0 else -leg
+			draw_line(Vector2(lx, -8), Vector2(lx + s, 0), body, 1.6, true)
+		_oval(Vector2(0, -10), 9.0, 4.5, body)
+		draw_colored_polygon(PackedVector2Array([Vector2(6, -12), Vector2(11, -19), Vector2(15, -17), Vector2(9, -9)]), body)
+		_oval(Vector2(-1, -19), 3.5, 4.5, body)
+		draw_circle(Vector2(0.5, -20), 1.2, eye)
+		var lance := Color(STEEL, body.a)
+		draw_line(Vector2(-2, -17), Vector2(18 + lunge * 4.0, -15), lance, 1.2, true)
+		return
+	draw_line(Vector2(-0.5, -6), Vector2(-1.5 + swing, 0), body, 1.6, true)
+	draw_line(Vector2(0.5, -6), Vector2(1.5 - swing, 0), body, 1.6, true)
+	_oval(Vector2(0, -11.5), 4.5, 6.0, body)
+	draw_circle(Vector2(1.8, -13), 1.5, eye)
+	match kind:
+		"shield":
+			var sh := Color(WOOD, body.a)
+			var x := 4.5 + lunge * 2.5
+			draw_rect(Rect2(x, -15, 3.0, 11.0), sh)
+			draw_rect(Rect2(x, -15, 3.0, 11.0), Color(STEEL, body.a), false, 0.8)
+		"spear":
+			if struck > 0.6:
+				draw_line(Vector2(-3, -5), Vector2(9, -19), Color(STEEL, body.a), 1.2, true)
+		"bow":
+			var c := Color(WOOD, body.a)
+			var pts := PackedVector2Array()
+			for i in 7:
+				var a := -1.1 + 2.2 * i / 6.0
+				pts.append(Vector2(3.0 + cos(a) * 5.0, -11.0 + sin(a) * 6.5))
+			draw_polyline(pts, c, 1.2, true)
+			var pull := 1.5 if struck > 0.4 else 0.0
+			draw_line(pts[0], Vector2(3.0 - pull, -11), Color(PAPER, body.a * 0.7), 0.6, true)
+			draw_line(pts[6], Vector2(3.0 - pull, -11), Color(PAPER, body.a * 0.7), 0.6, true)
+
+
+func _oval(c: Vector2, rx: float, ry: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 16:
+		var a := TAU * i / 16.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, col)
+
+
+func _text(s: String, pos: Vector2, size: int, col := INK, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	draw_string(font, pos, s, align, width, size, col)
+
+
+func _button(r: Rect2, label: String, action: String, arg := 0, on := true, fill := PAPER) -> void:
+	draw_rect(r, fill if on else PAPER_DARK)
+	_text(label, Vector2(r.position.x, r.position.y + r.size.y * 0.5 + 5), 13, INK if on else Color(INK, 0.45), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	buttons.append([r, action, arg])
+
+
+## A squad's card: the soldier, how many, and its name.
+func _card(r: Rect2, kind: String, top: String, action: String, arg: int, on: bool, fill := PAPER) -> void:
+	draw_rect(r, fill if on else PAPER_DARK)
+	var k: Dictionary = Units.KINDS[kind]
+	draw_set_transform(Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y - 16), 0.0, Vector2(1.6, 1.6))
+	_figure(kind, INK, OURS, 0.0, 99.0)
+	draw_set_transform(Vector2.ZERO)
+	_text(top, Vector2(r.position.x, r.position.y + 13), 11, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	_text("x%d" % k["size"], Vector2(r.position.x, r.position.y + r.size.y - 3), 10, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	buttons.append([r, action, arg])
+
+
+func _camp(S: Vector2) -> void:
+	# Top line.
+	_text("STAGE %d" % run.stage, Vector2(10, 18), 15, INK)
+	_text("GOLD %d" % run.gold, Vector2(100, 18), 15, INK)
+	_text("LIVES %d" % run.lives, Vector2(180, 18), 15, INK)
+	_button(Rect2(S.x - 130, 4, 122, 20), update_label(), "update")
+	# The shop.
+	var cw := 64.0
+	for i in run.shop.size():
+		var r := Rect2(10 + i * (cw + 6), 30, cw, 74)
+		var kind := run.shop[i]
+		if kind == "":
+			draw_rect(r, Color(PAPER_DARK, 0.35))
+			continue
+		var cost: int = Units.KINDS[kind]["cost"]
+		_card(r, kind, "%s %dg" % [Units.KINDS[kind]["name"], cost], "buy", i, run.gold >= cost and run.army.size() < Run.MAX_SQUADS)
+	_button(Rect2(10 + 4 * (cw + 6), 30, 60, 74), "REROLL %dg" % Run.REROLL, "reroll", 0, run.gold >= Run.REROLL)
+	# What they bring.
+	_text("THEY BRING", Vector2(S.x - 200, 44), 12, INK)
+	var counts := {}
+	for k in run.enemy:
+		counts[k] = counts.get(k, 0) + 1
+	var y := 60.0
+	for k in Units.ORDER:
+		if counts.has(k):
+			_text("%d %s" % [counts[k], Units.KINDS[k]["name"]], Vector2(S.x - 200, y), 12, INK)
+			y += 14.0
+	# Your squads, back on the left, front on the right.
+	var n := run.army.size()
+	var sw := 46.0
+	var x0 := 10.0
+	for j in n:
+		var i := n - 1 - j  # army[0] is the front
+		var r := Rect2(x0 + j * (sw + 4), S.y - 70, sw, 62)
+		_card(r, run.army[i], "FRONT" if i == 0 else "", "squad", i, true, PICK if i == picked else PAPER)
+	if picked >= 0:
+		_button(Rect2(S.x - 200, S.y - 70, 80, 28), "SELL +%dg" % maxi(0, int(Units.KINDS[run.army[picked]]["cost"]) - 1), "sell")
+	_button(Rect2(S.x - 110, S.y - 70, 100, 62), "MARCH", "march", 0, n > 0, PICK)
+
+
+func _battle_hud(S: Vector2) -> void:
+	# The drum: it swells on every beat.
+	var beat := battle.beat_t / Battle.BEAT
+	var r := 9.0 + 4.0 * maxf(0.0, 1.0 - beat * 3.0)
+	if battle.winner < 0:
+		draw_circle(Vector2(S.x * 0.5, 22), r, INK)
+		draw_circle(Vector2(S.x * 0.5, 22), r - 3.0, PAPER)
+	_text("STAGE %d" % run.stage, Vector2(10, 18), 15, INK)
+	_text("%d" % battle.alive(0), Vector2(10, 40), 15, INK)
+	_text("%d" % battle.alive(1), Vector2(S.x - 110, 40), 15, THEIRS.darkened(0.3), HORIZONTAL_ALIGNMENT_RIGHT, 100)
+	_button(Rect2(S.x - 56, 4, 48, 22), "x%d" % speed, "speed")
+	if battle.winner >= 0:
+		var won := battle.winner == 0
+		var msg := "VICTORY" if won else "DEFEAT"
+		draw_rect(Rect2(0, S.y * 0.5 - 60, S.x, 64), Color(INK, 0.75))
+		_text(msg, Vector2(0, S.y * 0.5 - 22), 30, PAPER, HORIZONTAL_ALIGNMENT_CENTER, S.x)
+		_text("+%d GOLD" % (Run.WIN_GOLD if won else Run.LOSE_GOLD), Vector2(0, S.y * 0.5 - 4), 13, PAPER, HORIZONTAL_ALIGNMENT_CENTER, S.x)
+
+
+func _over(S: Vector2) -> void:
+	draw_rect(Rect2(0, S.y * 0.5 - 70, S.x, 110), Color(INK, 0.8))
+	_text("THE RUN IS OVER", Vector2(0, S.y * 0.5 - 30), 26, PAPER, HORIZONTAL_ALIGNMENT_CENTER, S.x)
+	_text("STAGE %d" % run.stage, Vector2(0, S.y * 0.5 - 8), 14, PAPER, HORIZONTAL_ALIGNMENT_CENTER, S.x)
+	_button(Rect2(S.x * 0.5 - 60, S.y * 0.5 + 4, 120, 28), "AGAIN", "again", 0, true, PICK)
+
+
+# ---------------------------------------------------------------- updates (phones)
+
+func _check_update() -> void:
+	if http == null:
+		http = HTTPRequest.new()
+		add_child(http)
+		http.request_completed.connect(_on_release)
+	update_state = "checking"
+	if http.request(Update.API, ["User-Agent: Warbeat", "Accept: application/vnd.github+json"]) != OK:
+		update_state = "failed"
+
+
+func _on_release(result_code: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var rel := {}
+	if result_code == HTTPRequest.RESULT_SUCCESS and code == 200:
+		rel = Update.read_release(body.get_string_from_utf8())
+	if rel.is_empty():
+		update_state = "failed"
+		return
+	update_tag = rel.tag
+	update_url = rel.url
+	update_page = rel.page
+	update_state = "new" if Update.newer(update_tag, Update.current()) else "latest"
+	if update_state == "latest" and update_asked:
+		update_note = 2.0
+	update_asked = false
+
+
+func _download_update() -> void:
+	if download == null:
+		download = HTTPRequest.new()
+		download.use_threads = true
+		download.download_file = Update.APK
+		add_child(download)
+		download.request_completed.connect(_on_downloaded)
+	update_state = "downloading"
+	if download.request(update_url, ["User-Agent: Warbeat"]) != OK:
+		update_state = "download_failed"
+
+
+func _on_downloaded(result_code: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if result_code != HTTPRequest.RESULT_SUCCESS or code != 200 or not FileAccess.file_exists(Update.APK):
+		update_state = "download_failed"
+		return
+	update_state = "ready"
+	Update.install()
+
+
+func update_label() -> String:
+	match update_state:
+		"checking":
+			return "CHECKING..."
+		"latest":
+			return "UP TO DATE" if update_note > 0.0 else "UPDATE"
+		"new":
+			return "UPDATE TO " + update_tag.to_upper()
+		"downloading":
+			var size := download.get_body_size()
+			if size > 0:
+				return "DOWNLOADING %d" % (100 * download.get_downloaded_bytes() / size)
+			return "DOWNLOADING..."
+		"ready":
+			return "INSTALL " + update_tag
+		"download_failed":
+			return "FAILED. RETRY"
+	return "UPDATE"
+
+
+func update_tap() -> void:
+	match update_state:
+		"new", "download_failed":
+			if OS.get_name() == "Android":
+				_download_update()
+			else:
+				OS.shell_open(update_page)
+		"ready":
+			Update.install()
+		"checking", "downloading":
+			pass
+		_:
+			update_asked = true
+			_check_update()
