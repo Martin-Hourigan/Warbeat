@@ -6,7 +6,7 @@ config_version=5
 
 config/name="Warbeat"
 config/description="Side-on marching-army auto battler. Working title."
-config/version="0.0"
+config/version="0.1"
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icon.png"
 
