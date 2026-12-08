@@ -2,14 +2,16 @@ class_name Battle
 extends RefCounted
 ## The fight, side-on along one line. Side 0 marches right, side 1 left. Every
 ## soldier walks until the nearest enemy is in reach, then strikes on the beat
-## (every few beats, by kind). Spears and arrows fly in an arc and hit whoever
-## is standing where they land.
+## (every few beats, by kind; spears and arrows all together, every other
+## beat). Soldiers walk past their own side. Spears and arrows fly in an arc
+## and hit whoever is standing where they land.
 
 const BEAT := 0.5  # seconds
 const WIDTH := 640.0
 const COL := 9.0  # gap between ranks in a squad
 const SQUAD_GAP := 8.0
 const ROWS := 3  # soldiers stand three deep
+const VOLLEY := 2  # spears and arrows are thrown every this many beats
 
 var units: Array = []
 var shots: Array = []
@@ -81,31 +83,23 @@ func step(dt: float) -> void:
 		beat_t -= BEAT
 		beats += 1
 	for side in 2:
-		# Front first, so each soldier knows where the one ahead in its row stands.
-		lines[side].sort_custom(func(a, b): return a["x"] * a["dir"] > b["x"] * b["dir"])
-	for side in 2:
-		var ahead := {}  # row -> x of the nearest soldier in front in that row
 		for u in lines[side]:
-			var k: Dictionary = Units.KINDS[u["kind"]]
-			var gap: float = (front[1 - u["side"]] - u["x"]) * u["dir"]
-			var row := roundi(u["row"])
-			var room := INF
-			if ahead.has(row):
-				room = (ahead[row] - u["x"]) * u["dir"] - COL
-			ahead[row] = u["x"]
-			_act(u, k, gap, room, dt, on_beat, lines[1 - side])
+			var gap: float = (front[1 - side] - u["x"]) * u["dir"]
+			_act(u, Units.KINDS[u["kind"]], gap, dt, on_beat, lines[1 - side])
 
 
-func _act(u: Dictionary, k: Dictionary, gap: float, room: float, dt: float, on_beat: bool, foes: Array) -> void:
-	u["moving"] = gap > u["reach"] and room > 0.5
+func _act(u: Dictionary, k: Dictionary, gap: float, dt: float, on_beat: bool, foes: Array) -> void:
+	u["moving"] = gap > u["reach"]
 	if u["moving"]:
-		var d := minf(float(k["speed"]) * dt, minf(gap - u["reach"], room))
+		var d := minf(float(k["speed"]) * dt, gap - u["reach"])
 		u["x"] += u["dir"] * d
 		u["run"] += d
 		u["walk"] += dt
 	if on_beat:
 		u["cd"] -= 1
-		if u["cd"] <= 0 and gap <= float(k["range"]) + 6.0:
+		# Spears and arrows go up together, on every other beat.
+		var ready: bool = beats % VOLLEY == 0 if k["shot"] != "" else u["cd"] <= 0
+		if ready and gap <= float(k["range"]) + 6.0:
 			var target := _pick(u, foes, float(k["range"]) + 6.0)
 			if not target.is_empty():
 				_strike(u, k, target)

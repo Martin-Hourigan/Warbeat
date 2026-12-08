@@ -18,6 +18,18 @@ everything below is my default until he says otherwise.
 - Enemy: random squads bought with 6 + 4 x stage gold, shields in front, bows
   behind. You see what they bring before you march.
 
+## v0.2 (Martin, 2026-12-09)
+"crisp up the shapes ... make the spears look like spears and the arrows look
+like arrows, don't be scared for making them thinner, really look at the patapon
+proportions ... let the friendlies walk past their allies, slow down the ranged
+attacks speed to go every other beat"
+- No soft edges (no antialiasing): round bodies on thin legs, thin arms, long
+  thin spears with leaf heads, arrows with heads and feathers.
+- Soldiers walk past their own side.
+- Spears and arrows all go up together on every other beat.
+- My defaults: shields carry a sword; three rows stand only 3 px apart so
+  every foot is on the ground line; eyes kept smaller than the genre's.
+
 ## My defaults to check
 - 4 kinds of squad and all their numbers (units.gd).
 - Squad sizes, the 10-squad cap, the gold numbers, 3 lives.

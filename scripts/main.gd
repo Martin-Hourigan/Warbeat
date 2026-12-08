@@ -22,7 +22,7 @@ const WOOD := Color("#7a6044")
 const STEEL := Color("#b9ad94")
 
 const GROUND_Y := 300.0  # screen y of the front row's feet in a fight
-const ROW_Y := 7.0  # each row back stands this much higher
+const ROW_Y := 3.0  # each row back stands this much higher
 const FIG := 1.3  # soldiers drawn this much bigger than the field
 
 var run: Run
@@ -183,7 +183,7 @@ func _backdrop(S: Vector2, gy: float) -> void:
 			x += 10.0
 		pts.append(Vector2(S.x, gy))
 		draw_colored_polygon(pts, HILL_FAR if layer == 0 else HILL)
-	draw_rect(Rect2(0, gy - 2.0 * ROW_Y - 4.0, S.x, S.y), GROUND)
+	draw_rect(Rect2(0, gy, S.x, S.y), GROUND)
 
 
 ## Every soldier, back rows first, then the spears and arrows in the air.
@@ -197,13 +197,15 @@ func _army(ox: float, gy: float) -> void:
 	for s in battle.shots:
 		var p: float = s["t"] / s["dur"]
 		var x: float = lerpf(s["x0"], s["x1"], p)
-		var y: float = gy - (2.0 - s["row"]) * ROW_Y - 14.0 * (1.0 - p) - sin(PI * p) * s["h"]
+		var y: float = gy - (2.0 - s["row"]) * ROW_Y - 16.0 * (1.0 - p) - sin(PI * p) * s["h"]
 		var dx: float = (s["x1"] - s["x0"]) / s["dur"]
-		var dy: float = -cos(PI * p) * PI * s["h"] / s["dur"] + 14.0 / s["dur"]
+		var dy: float = -cos(PI * p) * PI * s["h"] / s["dur"] + 16.0 / s["dur"]
 		var d := Vector2(dx, dy).normalized()
-		var ln := 9.0 if s["kind"] == "spear" else 5.0
-		var c := STEEL if s["kind"] == "spear" else INK
-		draw_line(Vector2(ox + x, y) - d * ln, Vector2(ox + x, y), c, 1.4 if s["kind"] == "spear" else 1.0, true)
+		var tip := Vector2(ox + x, y)
+		if s["kind"] == "spear":
+			_spear(tip - d * 28.0 * FIG, tip, STEEL, WOOD)
+		else:
+			_arrow(tip - d * 13.0 * FIG, tip, INK)
 
 
 func _soldier(pos: Vector2, u: Dictionary, beat: float) -> void:
@@ -227,47 +229,90 @@ func _soldier(pos: Vector2, u: Dictionary, beat: float) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-## One soldier facing right, feet at (0, 0). walk: time spent walking (legs
-## swing); struck: time since its last strike.
+## One soldier facing right, feet at (0, 0): a round body on thin legs, thin
+## arms, long thin weapons. walk: time spent walking (legs swing); struck:
+## time since its last strike.
 func _figure(kind: String, body: Color, eye: Color, walk: float, struck: float) -> void:
-	var swing := sin(walk * 10.0) * 2.5
 	var lunge := maxf(0.0, 1.0 - struck * 4.0)
+	var steel := Color(STEEL, body.a)
+	var wood := Color(WOOD, body.a)
 	if kind == "horse":
-		var leg := sin(walk * 14.0) * 3.0
+		var leg := sin(walk * 14.0) * 2.5
 		for i in 4:
-			var lx: float = [-6.0, -3.5, 4.0, 6.5][i]
+			var lx: float = [-7.0, -5.0, 5.0, 7.0][i]
 			var s: float = leg if i % 2 == 0 else -leg
-			draw_line(Vector2(lx, -8), Vector2(lx + s, 0), body, 1.6, true)
-		_oval(Vector2(0, -10), 9.0, 4.5, body)
-		draw_colored_polygon(PackedVector2Array([Vector2(6, -12), Vector2(11, -19), Vector2(15, -17), Vector2(9, -9)]), body)
-		_oval(Vector2(-1, -19), 3.5, 4.5, body)
-		draw_circle(Vector2(0.5, -20), 1.2, eye)
-		var lance := Color(STEEL, body.a)
-		draw_line(Vector2(-2, -17), Vector2(18 + lunge * 4.0, -15), lance, 1.2, true)
+			draw_line(Vector2(lx, -9), Vector2(lx + s * 0.5, -4.5), body, 0.9)
+			draw_line(Vector2(lx + s * 0.5, -4.5), Vector2(lx + s, 0), body, 0.9)
+		_oval(Vector2(0, -11), 9.5, 4.0, body)
+		draw_colored_polygon(PackedVector2Array([Vector2(6, -13), Vector2(11, -20), Vector2(15.5, -19),
+			Vector2(16, -17.5), Vector2(12, -17), Vector2(9, -10)]), body)
+		draw_line(Vector2(-9, -12), Vector2(-12, -6), body, 0.8)  # tail
+		_eyed(Vector2(-1, -19.5), 4.5, body, eye)
+		draw_line(Vector2(1, -18), Vector2(4, -17), body, 0.7)
+		_spear(Vector2(-6, -18.5), Vector2(22 + lunge * 4.0, -16), steel, wood)
 		return
-	draw_line(Vector2(-0.5, -6), Vector2(-1.5 + swing, 0), body, 1.6, true)
-	draw_line(Vector2(0.5, -6), Vector2(1.5 - swing, 0), body, 1.6, true)
-	_oval(Vector2(0, -11.5), 4.5, 6.0, body)
-	draw_circle(Vector2(1.8, -13), 1.5, eye)
+	var swing := sin(walk * 10.0) * 2.2
+	draw_line(Vector2(-1.2, -8.5), Vector2(-1.5 + swing, 0), body, 0.9)
+	draw_line(Vector2(1.2, -8.5), Vector2(1.5 - swing, 0), body, 0.9)
+	draw_line(Vector2(-1.5 + swing, 0), Vector2(0.3 + swing, 0), body, 0.9)
+	draw_line(Vector2(1.5 - swing, 0), Vector2(3.3 - swing, 0), body, 0.9)
 	match kind:
 		"shield":
-			var sh := Color(WOOD, body.a)
-			var x := 4.5 + lunge * 2.5
-			draw_rect(Rect2(x, -15, 3.0, 11.0), sh)
-			draw_rect(Rect2(x, -15, 3.0, 11.0), Color(STEEL, body.a), false, 0.8)
+			var x := 6.5 + lunge * 2.5
+			draw_line(Vector2(-1, -12), Vector2(x, -13), body, 0.7)
+			draw_line(Vector2(-4, -12), Vector2(-7, -18 + lunge * 6.0), body, 0.7)
+			draw_line(Vector2(-7, -18 + lunge * 6.0), Vector2(-4 + lunge * 14.0, -27 + lunge * 12.0), steel, 0.9)
+			_eyed(Vector2(0, -14), 6.0, body, eye)
+			draw_colored_polygon(PackedVector2Array([Vector2(x, -22), Vector2(x + 2.5, -21), Vector2(x + 2.5, -6),
+				Vector2(x, -5)]), wood)
+			draw_line(Vector2(x + 2.5, -21), Vector2(x + 2.5, -6), steel, 0.6)
 		"spear":
+			_eyed(Vector2(0, -14), 6.0, body, eye)
+			draw_line(Vector2(3, -12), Vector2(6, -16), body, 0.7)
 			if struck > 0.6:
-				draw_line(Vector2(-3, -5), Vector2(9, -19), Color(STEEL, body.a), 1.2, true)
+				_spear(Vector2(-12, -10), Vector2(16, -24), steel, wood)
 		"bow":
-			var c := Color(WOOD, body.a)
+			_eyed(Vector2(0, -14), 6.0, body, eye)
 			var pts := PackedVector2Array()
-			for i in 7:
-				var a := -1.1 + 2.2 * i / 6.0
-				pts.append(Vector2(3.0 + cos(a) * 5.0, -11.0 + sin(a) * 6.5))
-			draw_polyline(pts, c, 1.2, true)
-			var pull := 1.5 if struck > 0.4 else 0.0
-			draw_line(pts[0], Vector2(3.0 - pull, -11), Color(PAPER, body.a * 0.7), 0.6, true)
-			draw_line(pts[6], Vector2(3.0 - pull, -11), Color(PAPER, body.a * 0.7), 0.6, true)
+			for i in 9:
+				var a := -1.2 + 2.4 * i / 8.0
+				pts.append(Vector2(5.0 + cos(a) * 6.0, -14.0 + sin(a) * 9.0))
+			draw_polyline(pts, wood, 0.9)
+			var pull := 3.0 if struck > 0.4 else 0.0
+			var nock := Vector2(5.0 - pull, -14)
+			draw_line(pts[0], nock, Color(PAPER, body.a * 0.8), 0.4)
+			draw_line(pts[8], nock, Color(PAPER, body.a * 0.8), 0.4)
+			draw_line(Vector2(3, -13), Vector2(10.5, -14), body, 0.7)
+			draw_line(Vector2(-1, -12), nock, body, 0.7)
+			if struck > 0.4:
+				_arrow(nock, nock + Vector2(13, 0), body)
+
+
+## The round body with its eye.
+func _eyed(c: Vector2, r: float, body: Color, eye: Color) -> void:
+	draw_circle(c, r, body)
+	draw_circle(c + Vector2(r * 0.4, -r * 0.15), r * 0.42, eye)
+	draw_circle(c + Vector2(r * 0.55, -r * 0.15), r * 0.18, body)
+
+
+## A spear from its butt a to its point b: thin shaft, leaf-shaped head.
+func _spear(a: Vector2, b: Vector2, head: Color, shaft: Color) -> void:
+	var d := (b - a).normalized()
+	var n := Vector2(-d.y, d.x)
+	var neck := b - d * 5.0
+	draw_line(a, neck, shaft, 0.7)
+	draw_colored_polygon(PackedVector2Array([b, neck + d * 1.5 + n * 1.3, neck, neck + d * 1.5 - n * 1.3]), head)
+
+
+## An arrow from its nock a to its point b: thin shaft, small head, two feathers.
+func _arrow(a: Vector2, b: Vector2, col: Color) -> void:
+	var d := (b - a).normalized()
+	var n := Vector2(-d.y, d.x)
+	draw_line(a, b - d * 2.0, col, 0.5)
+	draw_colored_polygon(PackedVector2Array([b, b - d * 2.5 + n * 1.0, b - d * 2.5 - n * 1.0]), col)
+	draw_line(a + d * 2.5, a - n * 1.3, col, 0.5)
+	draw_line(a + d * 2.5, a + n * 1.3, col, 0.5)
+
 
 
 func _oval(c: Vector2, rx: float, ry: float, col: Color) -> void:
