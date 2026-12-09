@@ -36,7 +36,9 @@ light balls for now ... let's start with 5 slots to fill with units, and each
 base unit will have an amount of units that they have by standard ... if you
 upgrade a unit ... they both do more damage and have more units ... once you
 get 3 of a kind, that will combine ... 2 level 2s ... combines to a level 3"
-- Smooth edges on every shape (4x multisampling), nothing pixelated.
+- Smooth edges on every shape, nothing pixelated. (v0.3: the phone ignored
+  multisampling, so every shape now draws its own soft edge, one screen pixel
+  wide.)
 - 5 slots. Buying a third level-1 of a kind combines the three into a level 2
   (in the foremost one's slot); two level 2s combine into a level 3. With all
   5 slots full you can still buy the third of a kind, as it combines.
